@@ -87,7 +87,6 @@ russh-cryptovec = { version = "0.62.0", path = "../cryptovec", features = [
 ] }
 russh-util = { version = "0.52.0", path = "../russh-util" }
 salsa20 = "0.11.0"
-scrypt = "0.12.0"
 sec1 = { version = "0.8", features = ["der"] }
 # Only needed on the aws-lc-rs/ring backends; see the `hmac` comment above.
 sha1 = { workspace = true, optional = true }
