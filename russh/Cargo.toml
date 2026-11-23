@@ -69,7 +69,6 @@ openssl = { version = "0.10", optional = true }
 p256 = { version = "0.14", optional = true, features = ["ecdh"] }
 p384 = { version = "0.14", optional = true, features = ["ecdh"] }
 p521 = { version = "0.14", optional = true, features = ["ecdh"] }
-pbkdf2 = "0.13"
 pkcs1 = { version = "0.8", optional = true }
 # `encryption` (pulls `pkcs5`/`pbes2`: aes/aes-gcm/cbc/ctr) is only needed by
 # the RustCrypto-backed passphrase-protected PKCS#8 encrypt/decrypt path in
@@ -90,7 +89,10 @@ salsa20 = "0.11.0"
 sec1 = { version = "0.8", features = ["der"] }
 # Only needed on the aws-lc-rs/ring backends; see the `hmac` comment above.
 sha1 = { workspace = true, optional = true }
-sha2.workspace = true
+# Only needed on the aws-lc-rs/ring backends -- the KEX exchange-hash/
+# key-derivation code (kex/mod.rs's `Sha256Digest`/etc. aliases) and
+# hmac-sha2 MAC (mac/mod.rs) both have their own OpenSSL-backed path.
+sha2 = { workspace = true, optional = true }
 signature.workspace = true
 spki = "0.8"
 ssh-encoding.workspace = true
@@ -112,6 +114,7 @@ cbc = "0.2"
 ctr = "0.10"
 hmac.workspace = true
 sha1.workspace = true
+sha2.workspace = true
 anyhow = "1.0.4"
 clap = { version = "4", features = ["derive"] }
 env_logger.workspace = true
@@ -162,6 +165,7 @@ aws-lc-rs = [
     "ssh-key/aes-rust-crypto",
     "dep:hmac",
     "dep:sha1",
+    "dep:sha2",
     "ssh-key/sha1",
     "ssh-key/encryption",
 ] # Default crypto backend.
@@ -211,6 +215,7 @@ ring = [
     "ssh-key/aes-rust-crypto",
     "dep:hmac",
     "dep:sha1",
+    "dep:sha2",
     "ssh-key/sha1",
     "ssh-key/encryption",
 ] # Alternative crypto backend.
