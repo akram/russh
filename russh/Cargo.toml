@@ -167,6 +167,9 @@ aws-lc-rs = [
     "dep:sha1",
     "dep:sha2",
     "ssh-key/sha1",
+    "ssh-key/sha2",
+    "ssh-key/hmac",
+    "ssh-key/argon2",
     "ssh-key/encryption",
 ] # Default crypto backend.
 # Danger: 3DES cipher is insecure. Independent of the aws-lc-rs/ring/openssl
@@ -217,6 +220,9 @@ ring = [
     "dep:sha1",
     "dep:sha2",
     "ssh-key/sha1",
+    "ssh-key/sha2",
+    "ssh-key/hmac",
+    "ssh-key/argon2",
     "ssh-key/encryption",
 ] # Alternative crypto backend.
 # Backend-agnostic: RSA key *type* support (ssh-key's own Mpint-based
