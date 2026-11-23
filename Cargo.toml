@@ -7,7 +7,15 @@ aes = "0.9"
 base16ct = "1"
 byteorder = "1.4"
 bytes = "1.7"
-digest = "0.11.0"
+# `mac` is needed unconditionally: mac/crypto.rs's `CryptoMacAlgorithm<M:
+# digest::Mac, ...>` (generic, used by the aws-lc-rs/ring backends'
+# hmac-sha1/sha2 MACs) is itself compiled for every backend (not cfg-gated),
+# so it needs the trait to exist regardless of whether anything in a given
+# build actually instantiates it. Previously came along for free via
+# ssh-key's own (then-unconditional) `hmac` dependency -- now that ssh-key
+# only pulls `hmac` for the aws-lc-rs/ring backends, the `openssl` build
+# needs to ask for this directly instead of relying on that implicitly.
+digest = { version = "0.11.0", features = ["mac"] }
 delegate = "0.13"
 env_logger = "0.11"
 futures = "0.3"
