@@ -6,12 +6,20 @@ use crate::keys::Error;
 /// needed using the supplied password.
 pub fn decode_openssh(secret: &[u8], password: Option<&str>) -> Result<PrivateKey, Error> {
     let pk = PrivateKey::from_bytes(secret)?;
+
+    #[cfg(feature = "openssl")]
     if pk.is_encrypted() {
-        if let Some(password) = password {
-            return Ok(pk.decrypt(password)?);
-        } else {
-            return Err(Error::KeyIsEncrypted);
-        }
+        let _ = password;
+        return Err(Error::EncryptedKeyUnsupportedOnThisBackend);
     }
+
+    #[cfg(not(feature = "openssl"))]
+    if pk.is_encrypted() {
+        return match password {
+            Some(password) => Ok(pk.decrypt(password)?),
+            None => Err(Error::KeyIsEncrypted),
+        };
+    }
+
     Ok(pk)
 }

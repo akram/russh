@@ -110,6 +110,19 @@ pub enum Error {
     /// The key is encrypted (should supply a password?)
     #[error("The key is encrypted")]
     KeyIsEncrypted,
+    /// The key is encrypted using OpenSSH's "new format" passphrase KDF
+    /// (bcrypt-pbkdf), which has no OpenSSL-backed implementation: bcrypt
+    /// has never been a FIPS 140-approved algorithm, so there is no
+    /// OpenSSL backend to route this through, unlike every other
+    /// RustCrypto primitive in this fork. Passphrase-protected PKCS#8
+    /// keys are unaffected.
+    #[cfg(feature = "openssl")]
+    #[error(
+        "The key is encrypted with OpenSSH's \"new format\" passphrase KDF, which this build \
+         cannot decrypt: bcrypt has no OpenSSL-backed implementation (not FIPS-approved). Use a \
+         passphrase-protected PKCS#8 key instead, or build with the aws-lc-rs/ring backend."
+    )]
+    EncryptedKeyUnsupportedOnThisBackend,
     /// The key contents are inconsistent
     #[error("The key is corrupt")]
     KeyIsCorrupt,
@@ -298,6 +311,18 @@ e+JpiSq66Z6GIt0801skPh20jxOO3F52SoX1IeO5D5PXfZrfSZlw6S8c7bwyp2FHxDewRx
 7/wNsnDM0T7nLv/Q==
 -----END OPENSSH PRIVATE KEY-----";
 
+    // Unencrypted, for tests that just need *an* ed25519 key, not specifically one
+    // decrypted from the bcrypt-pbkdf-based OpenSSH "new format" KDF (unsupported on
+    // the `openssl` backend -- see the `ssh-key` comment in the workspace root
+    // Cargo.toml -- so those tests use this one instead of `ED25519_KEY`).
+    const ED25519_KEY_UNENCRYPTED: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+QyNTUxOQAAACCLm0YrNQ0I6Hg7Xjgq01iOknU/zYEQ1SEDk2+Yu1CH1QAAAIgnFvpTJxb6
+UwAAAAtzc2gtZWQyNTUxOQAAACCLm0YrNQ0I6Hg7Xjgq01iOknU/zYEQ1SEDk2+Yu1CH1Q
+AAAEADiJYSz6ucz6BMGDG5gV+qU/DVRJMwkvRoloj2m5MGl4ubRis1DQjoeDteOCrTWI6S
+dT/NgRDVIQOTb5i7UIfVAAAAAAECAwQF
+-----END OPENSSH PRIVATE KEY-----";
+
     // password is 'test'
     const ED25519_AESCTR_KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
 b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABD1phlku5
@@ -369,13 +394,17 @@ QR+u0AypRPmzHnOPAAAAEXJvb3RAMTQwOTExNTQ5NDBkAQ==
         }
     }
 
+    // bcrypt-pbkdf (OpenSSH "new format"'s passphrase KDF) has no OpenSSL-backed
+    // implementation -- see the `ssh-key` comment in the workspace root Cargo.toml.
     #[test]
+    #[cfg(not(feature = "openssl"))]
     fn test_decode_ed25519_secret_key() {
         env_logger::try_init().unwrap_or(());
         decode_secret_key(ED25519_KEY, Some("blabla")).unwrap();
     }
 
     #[test]
+    #[cfg(not(feature = "openssl"))]
     fn test_decode_ed25519_aesctr_secret_key() {
         env_logger::try_init().unwrap_or(());
         decode_secret_key(ED25519_AESCTR_KEY, Some("test")).unwrap();
@@ -899,7 +928,7 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
     #[tokio::test]
     #[cfg(unix)]
     async fn test_client_agent_ed25519() {
-        let key = decode_secret_key(ED25519_KEY, Some("blabla")).unwrap();
+        let key = decode_secret_key(ED25519_KEY_UNENCRYPTED, None).unwrap();
         test_client_agent(key).await.expect("ssh-agent test failed")
     }
 
@@ -999,7 +1028,7 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
             .await
         });
 
-        let key = decode_secret_key(ED25519_KEY, Some("blabla")).unwrap();
+        let key = decode_secret_key(ED25519_KEY_UNENCRYPTED, None).unwrap();
         let stream = tokio::net::UnixStream::connect(&agent_path).await.unwrap();
         let mut client = agent::client::AgentClient::connect(stream);
         let lifetime = || agent::Constraint::KeyLifetime { seconds: 60 };
@@ -1038,7 +1067,7 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
         let mut client = agent::client::AgentClient::connect(stream);
 
         let rsa = decode_secret_key(RSA_KEY, None).unwrap();
-        let ed25519 = decode_secret_key(ED25519_KEY, Some("blabla")).unwrap();
+        let ed25519 = decode_secret_key(ED25519_KEY_UNENCRYPTED, None).unwrap();
         client.add_identity(&rsa, &[]).await.unwrap();
         client.add_identity(&ed25519, &[]).await.unwrap();
 
