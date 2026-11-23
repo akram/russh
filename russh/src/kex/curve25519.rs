@@ -1,10 +1,11 @@
 use byteorder::{BigEndian, ByteOrder};
+use digest::Digest;
 use log::debug;
-use sha2::Digest;
 use ssh_encoding::{Encode, Writer};
 
 use super::{
-    KexAlgorithm, KexAlgorithmImplementor, KexType, SharedSecret, compute_keys, encode_mpint, x25519,
+    KexAlgorithm, KexAlgorithmImplementor, KexType, SharedSecret, Sha256Digest, compute_keys,
+    encode_mpint, x25519,
 };
 use crate::mac::{self};
 use crate::session::Exchange;
@@ -149,7 +150,7 @@ impl KexAlgorithmImplementor for Curve25519Kex {
             encode_mpint(shared, buffer)?;
         }
 
-        let mut hasher = sha2::Sha256::new();
+        let mut hasher = Sha256Digest::new();
         hasher.update(&buffer);
 
         Ok(hasher.finalize().to_vec())
@@ -170,7 +171,7 @@ impl KexAlgorithmImplementor for Curve25519Kex {
             .map(|x| SharedSecret::from_mpint(x))
             .transpose()?;
 
-        compute_keys::<sha2::Sha256>(
+        compute_keys::<Sha256Digest>(
             shared_secret.as_ref(),
             session_id,
             exchange_hash,

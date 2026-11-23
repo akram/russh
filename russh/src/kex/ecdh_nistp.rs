@@ -19,7 +19,13 @@ use p256::NistP256;
 use p384::NistP384;
 #[cfg(not(feature = "openssl"))]
 use p521::NistP521;
-use sha2::{Digest, Sha256, Sha384, Sha512};
+use digest::Digest;
+
+// Keeping the original bare names (rather than `Sha256Digest` etc.) means
+// every existing use of `Sha256`/`Sha384`/`Sha512` below -- production code
+// and tests alike -- picks the right backend automatically, with no other
+// change needed.
+use super::{Sha256Digest as Sha256, Sha384Digest as Sha384, Sha512Digest as Sha512};
 use ssh_encoding::{Encode, Writer};
 
 use super::{KexAlgorithm, SharedSecret as KexSharedSecret, encode_mpint};

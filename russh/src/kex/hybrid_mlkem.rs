@@ -5,10 +5,13 @@ use ml_kem::{
     kem::{Decapsulate, DecapsulationKey, Encapsulate, EncapsulationKey},
     KeyExport, MlKem768, TryKeyInit,
 };
-use sha2::Digest;
+use digest::Digest;
 use ssh_encoding::{Encode, Writer};
 
-use super::{compute_keys, x25519, KexAlgorithm, KexAlgorithmImplementor, KexType, SharedSecret};
+use super::{
+    compute_keys, x25519, KexAlgorithm, KexAlgorithmImplementor, KexType, Sha256Digest,
+    SharedSecret,
+};
 use crate::mac;
 use crate::session::Exchange;
 use crate::{cipher, msg, CryptoVec, Error};
@@ -199,13 +202,13 @@ impl KexAlgorithmImplementor for MlKem768X25519Kex {
         combined.extend_from_slice(k_pq);
         combined.extend_from_slice(k_cl);
 
-        let mut hasher = sha2::Sha256::new();
+        let mut hasher = Sha256Digest::new();
         hasher.update(&combined);
         let k = hasher.finalize();
 
         (*k).encode(buffer)?;
 
-        let mut hasher = sha2::Sha256::new();
+        let mut hasher = Sha256Digest::new();
         hasher.update(&buffer);
 
         Ok(hasher.finalize().to_vec())
@@ -227,13 +230,13 @@ impl KexAlgorithmImplementor for MlKem768X25519Kex {
         combined.extend_from_slice(k_pq);
         combined.extend_from_slice(k_cl);
 
-        let mut hasher = sha2::Sha256::new();
+        let mut hasher = Sha256Digest::new();
         hasher.update(&combined);
         let k = hasher.finalize();
 
         let shared_secret = SharedSecret::from_string(&k)?;
 
-        compute_keys::<sha2::Sha256>(
+        compute_keys::<Sha256Digest>(
             Some(&shared_secret),
             session_id,
             exchange_hash,

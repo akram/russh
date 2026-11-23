@@ -1,6 +1,6 @@
 use ssh_encoding::Writer;
 
-use super::{KexAlgorithm, KexAlgorithmImplementor, KexType};
+use super::{KexAlgorithm, KexAlgorithmImplementor, KexType, Sha256Digest};
 
 pub struct NoneKexType {}
 
@@ -60,7 +60,7 @@ impl KexAlgorithmImplementor for NoneKexAlgorithm {
         local_to_remote_mac: crate::mac::Name,
         is_server: bool,
     ) -> Result<crate::cipher::CipherPair, crate::Error> {
-        super::compute_keys::<sha2::Sha256>(
+        super::compute_keys::<Sha256Digest>(
             None,
             session_id,
             exchange_hash,

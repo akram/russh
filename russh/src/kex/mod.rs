@@ -20,6 +20,8 @@ pub mod dh;
 mod ecdh_nistp;
 mod hybrid_mlkem;
 mod none;
+#[cfg(feature = "openssl")]
+mod openssl_digest;
 mod x25519;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -39,7 +41,16 @@ use ecdh_nistp::{EcdhNistP256KexType, EcdhNistP384KexType, EcdhNistP521KexType};
 use enum_dispatch::enum_dispatch;
 use ecdh_nistp::{NistP256Curve, NistP384Curve, NistP521Curve};
 use hybrid_mlkem::MlKem768X25519KexType;
-use sha2::{Sha256, Sha384, Sha512};
+// The exchange-hash/key-derivation code throughout this module (and
+// dh/ecdh_nistp/curve25519/hybrid_mlkem) is generic over `D: Digest`;
+// swapping which concrete type `Sha256Digest`/etc. resolves to is the
+// entire backend split -- no other code here needs to change per backend.
+#[cfg(feature = "openssl")]
+pub(crate) use openssl_digest::{
+    OpenSslSha256 as Sha256Digest, OpenSslSha384 as Sha384Digest, OpenSslSha512 as Sha512Digest,
+};
+#[cfg(not(feature = "openssl"))]
+pub(crate) use sha2::{Sha256 as Sha256Digest, Sha384 as Sha384Digest, Sha512 as Sha512Digest};
 use ssh_encoding::{Encode, Writer};
 use ssh_key::{Certificate, PublicKey};
 
@@ -135,12 +146,12 @@ pub(crate) enum KexProgress<T> {
 
 #[enum_dispatch(KexAlgorithmImplementor)]
 pub(crate) enum KexAlgorithm {
-    DhGroupKexSha256(dh::DhGroupKex<Sha256>),
-    DhGroupKexSha512(dh::DhGroupKex<Sha512>),
+    DhGroupKexSha256(dh::DhGroupKex<Sha256Digest>),
+    DhGroupKexSha512(dh::DhGroupKex<Sha512Digest>),
     Curve25519Kex(curve25519::Curve25519Kex),
-    EcdhNistP256Kex(ecdh_nistp::EcdhNistPKex<NistP256Curve, Sha256>),
-    EcdhNistP384Kex(ecdh_nistp::EcdhNistPKex<NistP384Curve, Sha384>),
-    EcdhNistP521Kex(ecdh_nistp::EcdhNistPKex<NistP521Curve, Sha512>),
+    EcdhNistP256Kex(ecdh_nistp::EcdhNistPKex<NistP256Curve, Sha256Digest>),
+    EcdhNistP384Kex(ecdh_nistp::EcdhNistPKex<NistP384Curve, Sha384Digest>),
+    EcdhNistP521Kex(ecdh_nistp::EcdhNistPKex<NistP521Curve, Sha512Digest>),
     MlKem768X25519Kex(hybrid_mlkem::MlKem768X25519Kex),
     None(none::NoneKexAlgorithm),
 }

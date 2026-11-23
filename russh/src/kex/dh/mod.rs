@@ -6,7 +6,7 @@ use digest::Digest;
 use groups::DH;
 use log::{error, trace};
 use num_bigint::BigUint;
-use sha2::{Sha256, Sha512};
+use super::{Sha256Digest, Sha512Digest};
 use ssh_encoding::{Decode, Encode, Reader, Writer};
 
 use self::groups::{DhGroup, DH_GROUP14, DH_GROUP15, DH_GROUP16, DH_GROUP17, DH_GROUP18};
@@ -19,7 +19,7 @@ pub(crate) struct DhGroup15Sha512KexType {}
 
 impl KexType for DhGroup15Sha512KexType {
     fn make(&self) -> KexAlgorithm {
-        DhGroupKex::<Sha512>::new(Some(&DH_GROUP15)).into()
+        DhGroupKex::<Sha512Digest>::new(Some(&DH_GROUP15)).into()
     }
 }
 
@@ -27,7 +27,7 @@ pub(crate) struct DhGroup17Sha512KexType {}
 
 impl KexType for DhGroup17Sha512KexType {
     fn make(&self) -> KexAlgorithm {
-        DhGroupKex::<Sha512>::new(Some(&DH_GROUP17)).into()
+        DhGroupKex::<Sha512Digest>::new(Some(&DH_GROUP17)).into()
     }
 }
 
@@ -35,7 +35,7 @@ pub(crate) struct DhGroup18Sha512KexType {}
 
 impl KexType for DhGroup18Sha512KexType {
     fn make(&self) -> KexAlgorithm {
-        DhGroupKex::<Sha512>::new(Some(&DH_GROUP18)).into()
+        DhGroupKex::<Sha512Digest>::new(Some(&DH_GROUP18)).into()
     }
 }
 
@@ -43,7 +43,7 @@ pub(crate) struct DhGexSha256KexType {}
 
 impl KexType for DhGexSha256KexType {
     fn make(&self) -> KexAlgorithm {
-        DhGroupKex::<Sha256>::new(None).into()
+        DhGroupKex::<Sha256Digest>::new(None).into()
     }
 }
 
@@ -51,7 +51,7 @@ pub(crate) struct DhGroup14Sha256KexType {}
 
 impl KexType for DhGroup14Sha256KexType {
     fn make(&self) -> KexAlgorithm {
-        DhGroupKex::<Sha256>::new(Some(&DH_GROUP14)).into()
+        DhGroupKex::<Sha256Digest>::new(Some(&DH_GROUP14)).into()
     }
 }
 
@@ -59,7 +59,7 @@ pub(crate) struct DhGroup16Sha512KexType {}
 
 impl KexType for DhGroup16Sha512KexType {
     fn make(&self) -> KexAlgorithm {
-        DhGroupKex::<Sha512>::new(Some(&DH_GROUP16)).into()
+        DhGroupKex::<Sha512Digest>::new(Some(&DH_GROUP16)).into()
     }
 }
 
