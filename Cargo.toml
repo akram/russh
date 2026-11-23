@@ -23,8 +23,19 @@ ssh-encoding = { version = "0.3", features = ["bytes"] }
 ## the `aws-lc-rs`/`ring` features in russh/Cargo.toml instead of
 ## unconditionally here, so the `openssl` build doesn't pull `sha1` at all
 ## (it has its own OpenSSL-backed path for the same operations).
+##
+## `encryption` is left out for the same reason, but for a structural
+## rather than a tooling reason: it pulls `bcrypt-pbkdf` for OpenSSH
+## "new format" passphrase-protected private keys, and bcrypt (built on
+## Blowfish) has never been a FIPS 140-approved algorithm -- OpenSSL
+## itself doesn't implement it, FIPS mode or not, so there is no OpenSSL
+## backend to route this through (unlike `sha1`, this is permanent, not
+## a "not yet ported" gap). Forwarded conditionally from the
+## `aws-lc-rs`/`ring` features in russh/Cargo.toml instead, same as
+## `sha1`; the `openssl` build drops support for decrypting that one key
+## format (passphrase-protected PKCS#8 keys, routed through OpenSSL
+## already, are unaffected).
 ssh-key = { version = "=0.7.0-rc.12", features = [
-    "encryption",
     "ppk",
 ] }
 thiserror = "2.0.18"

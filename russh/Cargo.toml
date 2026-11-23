@@ -163,6 +163,7 @@ aws-lc-rs = [
     "dep:hmac",
     "dep:sha1",
     "ssh-key/sha1",
+    "ssh-key/encryption",
 ] # Default crypto backend.
 # Danger: 3DES cipher is insecure. Independent of the aws-lc-rs/ring/openssl
 # choice above: 3des-cbc has no OpenSSL path here, so it keeps the
@@ -178,6 +179,14 @@ dsa = ["ssh-key/dsa"]
 # covers: when more than one of the three is enabled, `aws-lc-rs` wins,
 # then `ring`, then `openssl` (same precedence the existing aws-lc-rs/ring
 # pair already has in cipher/mod.rs and cipher/gcm.rs).
+#
+# Does NOT forward `ssh-key/encryption` (see the `ssh-key` comment in the
+# workspace root Cargo.toml): decrypting passphrase-protected OpenSSH
+# "new format" private keys is unsupported on this backend, permanently,
+# not just not-yet-ported -- bcrypt (which that format's KDF is built on)
+# has never been a FIPS-approved algorithm and OpenSSL doesn't implement
+# it. Passphrase-protected PKCS#8 keys are unaffected (keys/format/pkcs8.rs
+# has its own OpenSSL-backed path, independent of `ssh-key/encryption`).
 openssl = ["dep:openssl", "ssh-key/openssl"]
 ring = [
     "dep:ring",
@@ -203,6 +212,7 @@ ring = [
     "dep:hmac",
     "dep:sha1",
     "ssh-key/sha1",
+    "ssh-key/encryption",
 ] # Alternative crypto backend.
 # Backend-agnostic: RSA key *type* support (ssh-key's own Mpint-based
 # storage, PKCS#1 parsing via pkcs1). The RustCrypto `rsa` crate itself is
