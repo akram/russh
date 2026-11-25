@@ -200,7 +200,19 @@ dsa = ["ssh-key/dsa"]
 # has never been a FIPS-approved algorithm and OpenSSL doesn't implement
 # it. Passphrase-protected PKCS#8 keys are unaffected (keys/format/pkcs8.rs
 # has its own OpenSSL-backed path, independent of `ssh-key/encryption`).
-openssl = ["dep:openssl", "dep:openssl-sys", "ssh-key/openssl", "ml-kem/openssl"]
+openssl = [
+    "dep:openssl",
+    "dep:openssl-sys",
+    "ssh-key/openssl",
+    # RSA is backend-agnostic plumbing (ssh-key's Mpint storage, PKCS#1
+    # parsing via `pkcs1`, no RustCrypto `rsa` crate); with `ssh-key/openssl`
+    # all RSA crypto (keygen, sign, verify, PKCS#8 reading) goes through
+    # OpenSSL. Without this, `--no-default-features --features openssl`
+    # silently produces an RSA-less build: keygen returns AlgorithmUnknown
+    # and sign_with_hash_alg refuses RSA keys.
+    "rsa",
+    "ml-kem/openssl",
+]
 ring = [
     "dep:ring",
     "dep:ed25519-dalek",

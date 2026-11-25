@@ -484,7 +484,10 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "rsa")]
+    // Exercised with an ssh-rsa (SHA-1) signature as the mismatch case;
+    // the openssl backend cannot produce those (FIPS posture, same
+    // trade as OpenSSH >= 8.8 disabling ssh-rsa by default).
+    #[cfg(all(feature = "rsa", not(feature = "openssl")))]
     #[tokio::test]
     async fn signature_algorithm_must_match_requested_algorithm() {
         #[derive(Default)]
@@ -574,20 +577,26 @@ mod tests {
         let rsa = ssh_key::private::RsaKeypair::random(&mut rand::rng(), 2048).unwrap();
         let private = Arc::new(PrivateKey::from(rsa));
         let public = private.public_key().clone();
+        #[cfg(not(feature = "openssl"))]
         let ssh_rsa = Algorithm::Rsa { hash: None };
         let rsa_sha2_256 = Algorithm::Rsa {
             hash: Some(HashAlg::Sha256),
         };
 
-        // Same key, signed as ssh-rsa (SHA-1).
-        let mut session = test_auth_session();
-        let mut handler = Recorder::default();
-        let packet = publickey_signed_packet_as("alice", private.clone(), "ssh-rsa", None);
-        session.process_packet(&mut handler, &packet).await.unwrap();
-        assert_eq!(
-            handler.calls,
-            vec![("offered", ssh_rsa.clone()), ("verified", ssh_rsa)]
-        );
+        // Same key, signed as ssh-rsa (SHA-1). Not runnable on the openssl
+        // backend: it cannot produce SHA-1 signatures (FIPS posture), and
+        // this helper signs locally to feed the server side under test.
+        #[cfg(not(feature = "openssl"))]
+        {
+            let mut session = test_auth_session();
+            let mut handler = Recorder::default();
+            let packet = publickey_signed_packet_as("alice", private.clone(), "ssh-rsa", None);
+            session.process_packet(&mut handler, &packet).await.unwrap();
+            assert_eq!(
+                handler.calls,
+                vec![("offered", ssh_rsa.clone()), ("verified", ssh_rsa)]
+            );
+        }
 
         // Same key, signed as rsa-sha2-256.
         let mut session = test_auth_session();
@@ -653,11 +662,16 @@ mod tests {
         let rsa = ssh_key::private::RsaKeypair::random(&mut rand::rng(), 2048).unwrap();
         let private = Arc::new(PrivateKey::from(rsa));
 
-        let mut session = test_auth_session();
-        let mut handler = NoSha1::default();
-        let packet = publickey_signed_packet_as("alice", private.clone(), "ssh-rsa", None);
-        session.process_packet(&mut handler, &packet).await.unwrap();
-        assert!(!handler.authenticated, "ssh-rsa was accepted");
+        // The refusal half needs an actual ssh-rsa (SHA-1) signature,
+        // which the openssl backend cannot produce (FIPS posture).
+        #[cfg(not(feature = "openssl"))]
+        {
+            let mut session = test_auth_session();
+            let mut handler = NoSha1::default();
+            let packet = publickey_signed_packet_as("alice", private.clone(), "ssh-rsa", None);
+            session.process_packet(&mut handler, &packet).await.unwrap();
+            assert!(!handler.authenticated, "ssh-rsa was accepted");
+        }
 
         let mut session = test_auth_session();
         let mut handler = NoSha1::default();

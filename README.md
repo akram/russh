@@ -72,6 +72,9 @@ Notes specific to this backend:
   counter), the same construction OpenSSH itself uses in FIPS mode; the
   protocol leaves no room for module-generated nonces without breaking
   interoperability.
+- `ssh-rsa` (SHA-1) user-auth signatures cannot be produced or consumed:
+  SHA-1 is not FIPS-approved. RSA keys authenticate with
+  `rsa-sha2-256`/`rsa-sha2-512` (what OpenSSH >= 8.8 uses by default).
 - Algorithm choice is not read from the system crypto policy; consumers
   that need a specific profile should pin `Preferred::kex`/`ciphers`/
   `keys` explicitly (the default order above is the FIPS-aligned

@@ -995,8 +995,15 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
             client.request_identities().await.unwrap();
             let buf = b"blabla".to_vec();
             let len = buf.len();
+            // No explicit hash means ssh-rsa (SHA-1) for this RSA test key,
+            // which the openssl backend cannot sign (FIPS posture); ask for
+            // SHA-256 there. (The hash is ignored for non-RSA keys.)
+            #[cfg(feature = "openssl")]
+            let hash_alg = Some(ssh_key::HashAlg::Sha256);
+            #[cfg(not(feature = "openssl"))]
+            let hash_alg = None;
             let buf = client
-                .sign_request(&AgentIdentity::from(public.clone()), None, buf)
+                .sign_request(&AgentIdentity::from(public.clone()), hash_alg, buf)
                 .await
                 .unwrap();
             let (a, b) = buf.split_at(len);
@@ -1072,11 +1079,20 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
         client.add_identity(&ed25519, &[]).await.unwrap();
 
         let data = b"blabla";
-        for (hash_alg, expected) in [
+        // The (None, "ssh-rsa") case is omitted on the openssl backend:
+        // it cannot produce SHA-1 signatures (FIPS posture).
+        #[cfg(not(feature = "openssl"))]
+        let cases = [
             (Some(HashAlg::Sha256), "rsa-sha2-256"),
             (Some(HashAlg::Sha512), "rsa-sha2-512"),
             (None, "ssh-rsa"),
-        ] {
+        ];
+        #[cfg(feature = "openssl")]
+        let cases = [
+            (Some(HashAlg::Sha256), "rsa-sha2-256"),
+            (Some(HashAlg::Sha512), "rsa-sha2-512"),
+        ];
+        for (hash_alg, expected) in cases {
             let sig = client
                 .sign_request_signature(rsa.public_key(), hash_alg, data)
                 .await
