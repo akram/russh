@@ -164,6 +164,15 @@ impl Preferred {
     }
 }
 
+// On the OpenSSL backend the default order drops the finite-field DH
+// groups: their modexp runs on big integers in Rust rather than inside the
+// crypto module (FIPS requires the primitive operations themselves to be
+// module-provided), and FFDH is obsolete per current Red Hat crypto policy.
+// NIST ECDH stays in the list as a fallback -- upstream's README labels it
+// "legacy", but it is FIPS-approved and module-backed on this backend (the
+// ECDH itself goes through OpenSSL). Consumers can still offer FFDH by
+// setting `Preferred::kex` explicitly.
+#[cfg(not(feature = "openssl"))]
 const SAFE_KEX_ORDER: &[kex::Name] = &[
     kex::MLKEM768X25519_SHA256,
     kex::CURVE25519,
@@ -174,6 +183,20 @@ const SAFE_KEX_ORDER: &[kex::Name] = &[
     kex::DH_G16_SHA512,
     kex::DH_G15_SHA512,
     kex::DH_G14_SHA256,
+    kex::EXTENSION_SUPPORT_AS_CLIENT,
+    kex::EXTENSION_SUPPORT_AS_SERVER,
+    kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
+    kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
+];
+
+#[cfg(feature = "openssl")]
+const SAFE_KEX_ORDER: &[kex::Name] = &[
+    kex::MLKEM768X25519_SHA256,
+    kex::CURVE25519,
+    kex::CURVE25519_PRE_RFC_8731,
+    kex::ECDH_SHA2_NISTP256,
+    kex::ECDH_SHA2_NISTP384,
+    kex::ECDH_SHA2_NISTP521,
     kex::EXTENSION_SUPPORT_AS_CLIENT,
     kex::EXTENSION_SUPPORT_AS_SERVER,
     kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,

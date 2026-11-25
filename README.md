@@ -41,7 +41,41 @@ russh = { version = "0.63", features = ["aws-lc-rs"] }
 
 # or ring (keep `flate2` and `rsa` when disabling default features)
 russh = { version = "0.63", default-features = false, features = ["ring", "flate2", "rsa"] }
+
+# or openssl (system OpenSSL; see the FIPS posture notes below)
+russh = { version = "0.63", default-features = false, features = ["openssl", "flate2", "rsa"] }
 ```
+
+### The `openssl` backend (FIPS posture)
+
+The `openssl` backend routes every cryptographic operation russh performs
+through the system OpenSSL: digests and MACs, ECDH/X25519, EC/Ed25519 and
+RSA PKCS#8 key handling, AES-GCM/CBC/CTR ciphers, the KEXINIT cookie and
+packet-padding randomness, and the RFC 4253 section 7.2 session-key
+derivation (via OpenSSL's `EVP_KDF-SSHKDF`, available in the default and
+FIPS providers). When built against a FIPS-enforcing OpenSSL (e.g. RHEL 9
+/ UBI 9 with the FIPS module active), no cryptographic primitive is
+computed outside the module.
+
+Notes specific to this backend:
+
+- Requires OpenSSL 3.x: the session-key derivation goes through the
+  EVP_KDF provider API, which does not exist in 1.1.
+- The default key-exchange order drops the finite-field DH groups (their
+  modexp is not module-backed on this backend, and FFDH is obsolete per
+  current Red Hat crypto policy) and keeps `ecdh-sha2-nistp256/384/521`
+  as fallbacks after the hybrid and curve25519 entries. Unlike the
+  "Legacy" label in the table above suggests, NIST ECDH is not legacy
+  here: it is module-backed and FIPS-approved.
+- AES-GCM nonces use the deterministic construction RFC 5647 mandates for
+  SSH wire ciphers (4-byte salt from the key exchange + 8-byte invocation
+  counter), the same construction OpenSSH itself uses in FIPS mode; the
+  protocol leaves no room for module-generated nonces without breaking
+  interoperability.
+- Algorithm choice is not read from the system crypto policy; consumers
+  that need a specific profile should pin `Preferred::kex`/`ciphers`/
+  `keys` explicitly (the default order above is the FIPS-aligned
+  profile).
 
 ## Supported algorithms
 
