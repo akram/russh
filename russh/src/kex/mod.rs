@@ -22,6 +22,8 @@ mod hybrid_mlkem;
 mod none;
 #[cfg(feature = "openssl")]
 mod openssl_digest;
+#[cfg(feature = "openssl")]
+mod openssl_sshkdf;
 mod x25519;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -377,45 +379,76 @@ pub(crate) fn compute_keys<D: Digest>(
 
     // https://tools.ietf.org/html/rfc4253#section-7.2
     BUFFER.with(|buffer| {
+        // The OpenSSL SSHKDF path derives keying material in place and
+        // has no use for this scratch buffer; only the hash loop inside
+        // `compute_key` below does.
+        #[cfg(feature = "openssl")]
+        let _ = &buffer;
         KEY_BUF.with(|key| {
             NONCE_BUF.with(|nonce| {
                 MAC_BUF.with(|mac| {
                     let compute_key = |c, key: &mut CryptoVec, len| -> Result<(), Error> {
-                        let mut buffer = buffer.borrow_mut();
-                        buffer.clear();
                         key.clear();
 
-                        if let Some(shared) = shared_secret {
-                            buffer.extend(shared.as_bytes());
+                        #[cfg(feature = "openssl")]
+                        {
+                            // FIPS: keying material must come out of the
+                            // crypto module, so derive through OpenSSL's
+                            // EVP_KDF-SSHKDF. It implements this exact RFC
+                            // 4253 section 7.2 construction (including the
+                            // iterative extension the loop below performs
+                            // for keys longer than the digest), so the
+                            // output is identical. An absent shared secret
+                            // (the `none` KEX) is the empty K.
+                            let k = shared_secret.map(|s| s.as_bytes()).unwrap_or(&[]);
+                            let mut derived = vec![0u8; len];
+                            openssl_sshkdf::sshkdf::<D>(
+                                k,
+                                exchange_hash,
+                                session_id,
+                                c,
+                                &mut derived,
+                            )?;
+                            key.extend(&derived);
                         }
 
-                        buffer.extend(exchange_hash.as_ref());
-                        buffer.push(c);
-                        buffer.extend(session_id.as_ref());
-                        let hash = {
-                            let mut hasher = D::new();
-                            hasher.update(&buffer[..]);
-                            hasher.finalize()
-                        };
-                        key.extend(hash.as_ref());
-
-                        while key.len() < len {
-                            // extend.
+                        #[cfg(not(feature = "openssl"))]
+                        {
+                            let mut buffer = buffer.borrow_mut();
                             buffer.clear();
+
                             if let Some(shared) = shared_secret {
                                 buffer.extend(shared.as_bytes());
                             }
+
                             buffer.extend(exchange_hash.as_ref());
-                            buffer.extend(key);
+                            buffer.push(c);
+                            buffer.extend(session_id.as_ref());
                             let hash = {
                                 let mut hasher = D::new();
                                 hasher.update(&buffer[..]);
                                 hasher.finalize()
                             };
                             key.extend(hash.as_ref());
-                        }
 
-                        key.resize(len);
+                            while key.len() < len {
+                                // extend.
+                                buffer.clear();
+                                if let Some(shared) = shared_secret {
+                                    buffer.extend(shared.as_bytes());
+                                }
+                                buffer.extend(exchange_hash.as_ref());
+                                buffer.extend(key);
+                                let hash = {
+                                    let mut hasher = D::new();
+                                    hasher.update(&buffer[..]);
+                                    hasher.finalize()
+                                };
+                                key.extend(hash.as_ref());
+                            }
+
+                            key.resize(len);
+                        }
                         Ok(())
                     };
 

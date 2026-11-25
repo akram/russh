@@ -2747,6 +2747,7 @@ dependencies = [
  "module-lattice",
  "num-bigint",
  "openssl",
+ "openssl-sys",
  "p256",
  "p384",
  "p521",

@@ -65,6 +65,12 @@ md5 = "0.8"
 ml-kem = "0.3"
 num-bigint = { version = "0.5", features = ["rand_0_10"] }
 openssl = { version = "0.10", optional = true }
+# Direct FFI for the EVP_KDF provider API (SSHKDF) used by the `openssl`
+# backend's session-key derivation: the `openssl` crate doesn't wrap
+# EVP_KDF, and doesn't re-export `openssl-sys` either. Resolves to the
+# same openssl-sys instance as `openssl` itself (same version requirement
+# range), so there's no second libcrypto binding in the build.
+openssl-sys = { version = "0.9", optional = true }
 p256 = { version = "0.14", optional = true, features = ["ecdh"] }
 p384 = { version = "0.14", optional = true, features = ["ecdh"] }
 p521 = { version = "0.14", optional = true, features = ["ecdh"] }
@@ -194,7 +200,7 @@ dsa = ["ssh-key/dsa"]
 # has never been a FIPS-approved algorithm and OpenSSL doesn't implement
 # it. Passphrase-protected PKCS#8 keys are unaffected (keys/format/pkcs8.rs
 # has its own OpenSSL-backed path, independent of `ssh-key/encryption`).
-openssl = ["dep:openssl", "ssh-key/openssl", "ml-kem/openssl"]
+openssl = ["dep:openssl", "dep:openssl-sys", "ssh-key/openssl", "ml-kem/openssl"]
 ring = [
     "dep:ring",
     "dep:ed25519-dalek",
