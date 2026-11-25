@@ -22,11 +22,7 @@
 use openssl::symm::{Cipher as OsslCipher, Crypter, Mode};
 
 use super::super::Error;
-use crate::keys::key::safe_rng;
 use crate::mac::{Mac, MacAlgorithm};
-
-#[allow(deprecated)]
-use rand_core::Rng;
 
 fn ossl_cipher_for_key_len(cbc: bool, key_len: usize) -> OsslCipher {
     match (cbc, key_len) {
@@ -237,7 +233,10 @@ impl super::SealingKey for OsslCbcSealingKey {
     }
 
     fn fill_padding(&self, padding_out: &mut [u8]) {
-        safe_rng().fill_bytes(padding_out);
+        // FIPS: random padding comes from the module's RBG on this backend
+        // (safe_rng is the `rand` crate / getrandom).
+        #[allow(clippy::unwrap_used)]
+        openssl::rand::rand_bytes(padding_out).unwrap();
     }
 
     fn tag_len(&self) -> usize {
@@ -467,7 +466,10 @@ impl super::SealingKey for OsslCtrKey {
     }
 
     fn fill_padding(&self, padding_out: &mut [u8]) {
-        safe_rng().fill_bytes(padding_out);
+        // FIPS: random padding comes from the module's RBG on this backend
+        // (safe_rng is the `rand` crate / getrandom).
+        #[allow(clippy::unwrap_used)]
+        openssl::rand::rand_bytes(padding_out).unwrap();
     }
 
     fn tag_len(&self) -> usize {

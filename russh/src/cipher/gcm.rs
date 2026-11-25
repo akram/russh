@@ -27,6 +27,7 @@ use aws_lc_rs::{
 };
 #[cfg(all(feature = "openssl", not(feature = "aws-lc-rs"), not(feature = "ring")))]
 use openssl::symm::{Cipher as OsslCipher, decrypt_aead, encrypt_aead};
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use rand_core::Rng;
 #[cfg(all(not(feature = "aws-lc-rs"), feature = "ring"))]
 use ring::{
@@ -38,6 +39,7 @@ use ring::{
 };
 
 use super::super::Error;
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use crate::keys::key::safe_rng;
 use crate::mac::MacAlgorithm;
 
@@ -361,7 +363,10 @@ impl super::SealingKey for OsslSealingKey {
     }
 
     fn fill_padding(&self, padding_out: &mut [u8]) {
-        safe_rng().fill_bytes(padding_out);
+        // FIPS: random padding comes from the module's RBG on this backend
+        // (safe_rng is the `rand` crate / getrandom).
+        #[allow(clippy::unwrap_used)]
+        openssl::rand::rand_bytes(padding_out).unwrap();
     }
 
     fn tag_len(&self) -> usize {

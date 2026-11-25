@@ -16,6 +16,7 @@ use std::borrow::Cow;
 
 use bytes::Bytes;
 use log::debug;
+#[cfg(not(feature = "openssl"))]
 use rand_core::Rng;
 use ssh_encoding::{Decode, Encode};
 use ssh_key::{Algorithm, Certificate, EcdsaCurve, HashAlg, PrivateKey};
@@ -25,6 +26,7 @@ use crate::helpers::{AlgorithmExt, NameList};
 use crate::kex::{
     KexCause, EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT, EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
 };
+#[cfg(not(feature = "openssl"))]
 use crate::keys::key::safe_rng;
 use crate::parsing::ensure_end;
 #[cfg(not(target_arch = "wasm32"))]
@@ -526,6 +528,11 @@ pub(crate) fn write_kex(
         msg::KEXINIT.encode(w)?;
 
         let mut cookie = [0; 16];
+        // FIPS: on the OpenSSL backend the KEXINIT cookie comes from the
+        // module's RBG (safe_rng is the `rand` crate / getrandom).
+        #[cfg(feature = "openssl")]
+        openssl::rand::rand_bytes(&mut cookie).map_err(|_| Error::KexInit)?;
+        #[cfg(not(feature = "openssl"))]
         safe_rng().fill_bytes(&mut cookie);
         for b in cookie {
             b.encode(w)?;
