@@ -3,6 +3,10 @@
 //! 32-byte arrays so callers don't need to know which one is active.
 
 #[cfg(feature = "openssl")]
+// The two `expect`s below are infallible by construction: a 32-byte array is
+// always a valid raw X25519 private key, and the derived PKey always exposes
+// its 32-byte public component.
+#[allow(clippy::expect_used)]
 pub(super) fn base_clamped(secret: &[u8; 32]) -> [u8; 32] {
     let pkey = openssl::pkey::PKey::private_key_from_raw_bytes(secret, openssl::pkey::Id::X25519)
         .expect("a 32-byte secret is always a valid X25519 private key");
@@ -33,10 +37,10 @@ pub(super) fn clamped(point: &[u8; 32], secret: &[u8; 32]) -> [u8; 32] {
     })();
 
     let mut out = [0u8; 32];
-    if let Ok(shared) = result {
-        if shared.len() == 32 {
-            out.copy_from_slice(&shared);
-        }
+    if let Ok(shared) = result
+        && shared.len() == 32
+    {
+        out.copy_from_slice(&shared);
     }
     out
 }

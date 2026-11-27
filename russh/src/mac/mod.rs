@@ -15,6 +15,7 @@
 //! This module exports cipher names for use with [Preferred].
 use std::collections::HashMap;
 use std::convert::TryFrom;
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use std::marker::PhantomData;
 use std::sync::LazyLock;
 
@@ -29,13 +30,17 @@ use sha1::Sha1;
 use sha2::{Sha256, Sha512};
 use ssh_encoding::Encode;
 
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use self::crypto::CryptoMacAlgorithm;
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use self::crypto_etm::CryptoEtmMacAlgorithm;
 use self::none::NoMacAlgorithm;
 #[cfg(all(feature = "openssl", not(feature = "aws-lc-rs"), not(feature = "ring")))]
 use self::openssl_hmac::{OsslEtmHmacAlgorithm, OsslHmacAlgorithm};
 
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 mod crypto;
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 mod crypto_etm;
 mod none;
 #[cfg(all(feature = "openssl", not(feature = "aws-lc-rs"), not(feature = "ring")))]

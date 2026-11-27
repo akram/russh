@@ -53,6 +53,9 @@ impl MacAlgorithm for OsslHmacAlgorithm {
         self.key_len
     }
 
+    // Callers hand us the full MAC key material derived for this algorithm,
+    // so it is always at least `self.key_len` long.
+    #[allow(clippy::indexing_slicing)]
     fn make_mac(&self, mac_key: &[u8]) -> Box<dyn Mac + Send> {
         Box::new(OsslHmac {
             key: mac_key[..self.key_len].to_vec(),
@@ -100,6 +103,8 @@ impl MacAlgorithm for OsslEtmHmacAlgorithm {
         self.key_len
     }
 
+    // Same invariant as `OsslHmacAlgorithm::make_mac` above.
+    #[allow(clippy::indexing_slicing)]
     fn make_mac(&self, mac_key: &[u8]) -> Box<dyn Mac + Send> {
         Box::new(OsslEtmHmac(OsslHmac {
             key: mac_key[..self.key_len].to_vec(),

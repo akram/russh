@@ -121,7 +121,7 @@ fn pkcs8_pki_into_keypair_data(pki: PrivateKeyInfoRef<'_>) -> Result<KeypairData
                 curve_oid, sec1_key,
             )?));
         }
-        return Err(Error::UnknownAlgorithm(pki.algorithm.oid));
+        Err(Error::UnknownAlgorithm(pki.algorithm.oid))
     }
 
     #[cfg(not(feature = "openssl"))]

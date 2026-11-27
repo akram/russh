@@ -52,6 +52,9 @@ fn crypt_no_pad(
     let n = crypter
         .update(data, &mut out)
         .map_err(|_| Error::DecryptionError)?;
+    // `out` was sized `data.len() + 16`, and OpenSSL never writes more than
+    // that across update+finalize, so `n..` is always in bounds.
+    #[allow(clippy::indexing_slicing)]
     let n2 = crypter
         .finalize(&mut out[n..])
         .map_err(|_| Error::DecryptionError)?;
@@ -281,7 +284,8 @@ impl super::SealingKey for OsslCbcSealingKey {
                 plaintext_in_ciphertext_out,
             )
             .expect("CBC encryption of block-aligned data cannot fail");
-            #[allow(clippy::unwrap_used)]
+            // CBC block size: the buffer is block-aligned by construction.
+            #[allow(clippy::indexing_slicing, clippy::unwrap_used)]
             let new_iv: [u8; 16] = plaintext_in_ciphertext_out
                 [plaintext_in_ciphertext_out.len() - 16..]
                 .try_into()
