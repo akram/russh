@@ -42,7 +42,9 @@ ssh-encoding = { version = "0.3", features = ["bytes"] }
 ## `aws-lc-rs`/`ring` features in russh/Cargo.toml instead, same as
 ## `sha1`; the `openssl` build drops support for decrypting that one key
 ## format (passphrase-protected PKCS#8 keys, routed through OpenSSL
-## already, are unaffected).
+## already, are unaffected). ssh-key now also refuses the KDF on its own
+## openssl backend (Error::KdfUnsupported), enforcing this even when the
+## feature is enabled transitively.
 ssh-key = { version = "=0.7.0-rc.12", features = [
     "ppk",
 ] }

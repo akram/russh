@@ -200,6 +200,10 @@ dsa = ["ssh-key/dsa"]
 # has never been a FIPS-approved algorithm and OpenSSL doesn't implement
 # it. Passphrase-protected PKCS#8 keys are unaffected (keys/format/pkcs8.rs
 # has its own OpenSSL-backed path, independent of `ssh-key/encryption`).
+# ssh-key itself now also refuses that KDF on its openssl backend
+# (Error::KdfUnsupported from Kdf::derive), so the exclusion is enforced
+# even if `ssh-key/encryption` reaches the graph anyway, e.g. via feature
+# unification with another crate enabling it.
 openssl = [
     "dep:openssl",
     "dep:openssl-sys",
