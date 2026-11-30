@@ -33,6 +33,12 @@ mod oid {
     /// of `ed25519_dalek::pkcs8::ALGORITHM_OID`.
     #[cfg(feature = "openssl")]
     pub(super) const ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
+    /// PKCS#1 rsaEncryption algorithm OID, used by the `openssl` backend
+    /// instead of `pkcs1::ALGORITHM_OID` (the RustCrypto `pkcs1` crate
+    /// stays out of openssl builds).
+    #[cfg(all(feature = "rsa", feature = "openssl"))]
+    pub(super) const RSA_ENCRYPTION: ObjectIdentifier =
+        ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
 }
 
 /// Decode a PKCS#8-encoded private key (ASN.1 or X9.62)
@@ -87,9 +93,10 @@ pub fn decode_pkcs8(
 fn pkcs8_pki_into_keypair_data(pki: PrivateKeyInfoRef<'_>) -> Result<KeypairData, Error> {
     // Temporary if {} due to multiple const_oid crate versions
     #[cfg(all(feature = "rsa", feature = "openssl"))]
-    if pki.algorithm.oid.as_bytes() == pkcs1::ALGORITHM_OID.as_bytes() {
-        let sk = &pkcs1::RsaPrivateKeyRef::try_from(pki.private_key)?;
-        return Ok(KeypairData::Rsa(openssl_backend::rsa_keypair_from_pkcs1(sk)?));
+    if pki.algorithm.oid.as_bytes() == oid::RSA_ENCRYPTION.as_bytes() {
+        return Ok(KeypairData::Rsa(openssl_backend::rsa_keypair_from_pkcs1_der(
+            pki.private_key.as_bytes(),
+        )?));
     }
 
     #[cfg(all(feature = "rsa", not(feature = "openssl")))]
@@ -276,44 +283,67 @@ pub(crate) mod openssl_backend {
         ec_keypair_from_scalar(curve_oid, private_key_bytes, None)
     }
 
-    /// Build an [`ssh_key::private::RsaKeypair`] from a parsed PKCS#1
-    /// `RsaPrivateKey`. `ssh_key`'s own `RsaPrivateKey`/`RsaPublicKey` only
-    /// store big-endian byte strings (`Mpint`), so this needs no RustCrypto
-    /// `rsa` crate type for storage; `RSA_check_key` gives the same
-    /// consistency validation (n = p*q, d*e ≡ 1 mod lcm(p-1,q-1), CRT
-    /// params match) that the RustCrypto backend's `rsa::PrivateKey::
-    /// from_components` performs internally.
+    /// Parse a PKCS#1 DER private key into an
+    /// [`ssh_key::private::RsaKeypair`]. The DER parsing itself goes
+    /// through libcrypto (`d2i_RSAPrivateKey`) rather than the RustCrypto
+    /// `pkcs1` crate, so no RSA ASN.1 handling happens outside the OpenSSL
+    /// module on this backend. `ssh_key`'s own `RsaPrivateKey`/
+    /// `RsaPublicKey` only store big-endian byte strings (`Mpint`), so this
+    /// needs no RustCrypto `rsa` crate type for storage; `RSA_check_key`
+    /// gives the same consistency validation (n = p*q,
+    /// d*e ≡ 1 mod lcm(p-1,q-1), CRT params match) that the RustCrypto
+    /// backend's `rsa::PrivateKey::from_components` performs internally.
     #[cfg(feature = "rsa")]
-    pub(crate) fn rsa_keypair_from_pkcs1(
-        sk: &pkcs1::RsaPrivateKeyRef<'_>,
+    pub(crate) fn rsa_keypair_from_pkcs1_der(
+        der: &[u8],
     ) -> Result<ssh_key::private::RsaKeypair, Error> {
+        use foreign_types::ForeignType;
+        use openssl::pkey::Private;
         use openssl::rsa::Rsa;
 
-        let bn = |bytes: &[u8]| BigNum::from_slice(bytes).map_err(|_| Error::CouldNotReadKey);
-        let rsa = Rsa::from_private_components(
-            bn(sk.modulus.as_bytes())?,
-            bn(sk.public_exponent.as_bytes())?,
-            bn(sk.private_exponent.as_bytes())?,
-            bn(sk.prime1.as_bytes())?,
-            bn(sk.prime2.as_bytes())?,
-            bn(sk.exponent1.as_bytes())?,
-            bn(sk.exponent2.as_bytes())?,
-            bn(sk.coefficient.as_bytes())?,
-        )
-        .map_err(|_| Error::CouldNotReadKey)?;
+        // `d2i_RSAPrivateKey` advances `buf` past the bytes it consumed;
+        // require the whole input to have been consumed so trailing garbage
+        // is rejected, matching the strictness of the `pkcs1` crate's
+        // `TryFrom` used by the other backends.
+        let mut buf = der.as_ptr();
+        // SAFETY: `buf`/`len` describe the valid DER input slice. On success
+        // the returned pointer is an owned `RSA` object (freed by `Rsa`'s
+        // `Drop`); on failure it is NULL.
+        let rsa_ptr = unsafe {
+            openssl_sys::d2i_RSAPrivateKey(
+                std::ptr::null_mut(),
+                &mut buf,
+                der.len() as std::ffi::c_long,
+            )
+        };
+        if rsa_ptr.is_null() {
+            return Err(Error::CouldNotReadKey);
+        }
+        // SAFETY: `rsa_ptr` is an owned `RSA` object freshly returned by
+        // `d2i_RSAPrivateKey`, not aliased anywhere else.
+        let rsa: Rsa<Private> = unsafe { Rsa::from_ptr(rsa_ptr) };
+        // SAFETY: both pointers stay within the input slice `der`.
+        let consumed = unsafe { buf.offset_from(der.as_ptr()) } as usize;
+        if consumed != der.len() {
+            return Err(Error::CouldNotReadKey);
+        }
+
         if !rsa.check_key().unwrap_or(false) {
             return Err(Error::CouldNotReadKey);
         }
 
-        let public = ssh_key::public::RsaPublicKey::new(
-            ssh_key::Mpint::from_positive_bytes(sk.public_exponent.as_bytes()),
-            ssh_key::Mpint::from_positive_bytes(sk.modulus.as_bytes()),
-        )?;
+        let p = rsa.p().ok_or(Error::CouldNotReadKey)?;
+        let q = rsa.q().ok_or(Error::CouldNotReadKey)?;
+        let iqmp = rsa.iqmp().ok_or(Error::CouldNotReadKey)?;
+        let mpint =
+            |bn: &openssl::bn::BigNumRef| ssh_key::Mpint::from_positive_bytes(&bn.to_vec());
+
+        let public = ssh_key::public::RsaPublicKey::new(mpint(rsa.e()), mpint(rsa.n()))?;
         let private = ssh_key::private::RsaPrivateKey::new(
-            ssh_key::Mpint::from_positive_bytes(sk.private_exponent.as_bytes()),
-            ssh_key::Mpint::from_positive_bytes(sk.coefficient.as_bytes()),
-            ssh_key::Mpint::from_positive_bytes(sk.prime1.as_bytes()),
-            ssh_key::Mpint::from_positive_bytes(sk.prime2.as_bytes()),
+            mpint(rsa.d()),
+            mpint(iqmp),
+            mpint(p),
+            mpint(q),
         )?;
         Ok(ssh_key::private::RsaKeypair::new(public, private)?)
     }

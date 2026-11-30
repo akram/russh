@@ -45,6 +45,11 @@ des = { version = "0.9", optional = true }
 digest.workspace = true
 ecdsa = { version = "0.17", optional = true }
 ed25519-dalek = { version = "3", optional = true, features = ["alloc", "rand_core", "pkcs8"] }
+# Only to name `ForeignType` for `Rsa::from_ptr` in keys/format/pkcs8.rs (the
+# `openssl` crate implements the trait but doesn't re-export it). Same semver
+# range as `openssl`'s own `foreign-types` dependency, so cargo unifies the
+# two into a single crate instance -- no extra code is built.
+foreign-types = { version = "0.3", optional = true }
 elliptic-curve = { version = "0.14", optional = true, features = ["ecdh"] }
 enum_dispatch = "0.3.13"
 flate2 = { version = "1.0.15", optional = true }
@@ -166,6 +171,7 @@ aws-lc-rs = [
     "dep:cbc",
     "dep:ctr",
     "dep:rsa",
+    "dep:pkcs1",
     "ssh-key/rsa-rust-crypto",
     "ssh-key/aes-rust-crypto",
     "dep:hmac",
@@ -207,10 +213,11 @@ dsa = ["ssh-key/dsa"]
 openssl = [
     "dep:openssl",
     "dep:openssl-sys",
+    "dep:foreign-types",
     "ssh-key/openssl",
-    # RSA is backend-agnostic plumbing (ssh-key's Mpint storage, PKCS#1
-    # parsing via `pkcs1`, no RustCrypto `rsa` crate); with `ssh-key/openssl`
-    # all RSA crypto (keygen, sign, verify, PKCS#8 reading) goes through
+    # RSA is backend-agnostic plumbing (ssh-key's Mpint storage, no
+    # RustCrypto `rsa`/`pkcs1` crates); with `ssh-key/openssl` all RSA
+    # crypto (keygen, sign, verify, PKCS#8/PKCS#1 reading) goes through
     # OpenSSL. Without this, `--no-default-features --features openssl`
     # silently produces an RSA-less build: keygen returns AlgorithmUnknown
     # and sign_with_hash_alg refuses RSA keys.
@@ -236,6 +243,7 @@ ring = [
     "dep:cbc",
     "dep:ctr",
     "dep:rsa",
+    "dep:pkcs1",
     "ssh-key/rsa-rust-crypto",
     "ssh-key/aes-rust-crypto",
     "dep:hmac",
@@ -249,14 +257,16 @@ ring = [
     "ml-kem/sha3-rust-crypto",
 ] # Alternative crypto backend.
 # Backend-agnostic: RSA key *type* support (ssh-key's own Mpint-based
-# storage, PKCS#1 parsing via pkcs1). The RustCrypto `rsa` crate itself is
-# forwarded from `aws-lc-rs`/`ring` below, not from here: those are the
-# only backends whose RSA sign/verify/keygen/format code still needs it
-# (the `openssl` backend has its own path for all of it). This does mean
-# `aws-lc-rs`/`ring` alone (without `rsa`) also pull in `dep:rsa` now, as
-# an unused dependency -- a build-size quirk, not a behavior change, for
-# a combination this fork doesn't otherwise ship.
-rsa = ["dep:pkcs1", "ssh-key/rsa"]
+# storage). The RustCrypto `rsa` and `pkcs1` crates are forwarded from
+# `aws-lc-rs`/`ring` above, not from here: those are the only backends
+# whose RSA sign/verify/keygen/format code still needs them -- the
+# `openssl` backend parses PKCS#1 through libcrypto (`d2i_RSAPrivateKey`)
+# and does all RSA crypto through OpenSSL, so neither crate lands in an
+# openssl-only build. This does mean `aws-lc-rs`/`ring` alone (without
+# `rsa`) also pull in `dep:rsa`/`dep:pkcs1` now, as unused dependencies
+# -- a build-size quirk, not a behavior change, for a combination this
+# fork doesn't otherwise ship.
+rsa = ["ssh-key/rsa"]
 serde = ["ssh-key/serde"]
 _bench = ["dep:criterion"]
 

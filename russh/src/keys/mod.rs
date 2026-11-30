@@ -169,7 +169,7 @@ pub enum Error {
     Der(#[from] der::Error),
     #[error("Spki: {0}")]
     Spki(#[from] spki::Error),
-    #[cfg(feature = "rsa")]
+    #[cfg(all(feature = "rsa", not(feature = "openssl")))]
     #[error("Pkcs1: {0}")]
     Pkcs1(#[from] pkcs1::Error),
     #[error("Pkcs8: {0}")]
@@ -799,6 +799,42 @@ xV/JrzLAwPoKk3bkqys3bUmgo6DxVC/6RmMwPQ0rmpw78kOgEej90g==
         env_logger::try_init().unwrap_or(());
         println!("test");
         decode_secret_key(PKCS8_RSA, Some("blabla")).unwrap();
+    }
+
+    #[cfg(all(feature = "rsa", feature = "openssl"))]
+    #[test]
+    fn test_decode_rsa_pkcs1_rejects_malformed_der() {
+        env_logger::try_init().unwrap_or(());
+        let body: String = PKCS8_RSA
+            .lines()
+            .filter(|l| !l.starts_with("-----"))
+            .collect();
+        let der = data_encoding::BASE64_MIME
+            .decode(body.as_bytes())
+            .unwrap();
+        let to_pem = |der: &[u8]| {
+            format!(
+                "-----BEGIN RSA PRIVATE KEY-----\n{}\n-----END RSA PRIVATE KEY-----\n",
+                data_encoding::BASE64_MIME.encode(der)
+            )
+        };
+
+        // Truncated DER: `d2i_RSAPrivateKey` must fail cleanly, not panic.
+        let truncated = to_pem(&der[..der.len() / 2]);
+        assert!(matches!(
+            decode_secret_key(&truncated, None),
+            Err(Error::CouldNotReadKey)
+        ));
+
+        // Valid DER followed by trailing bytes: rejected by the
+        // whole-input-consumed strictness check.
+        let mut trailing = der.clone();
+        trailing.extend_from_slice(&[0x00, 0x01, 0x02, 0x03]);
+        let trailing = to_pem(&trailing);
+        assert!(matches!(
+            decode_secret_key(&trailing, None),
+            Err(Error::CouldNotReadKey)
+        ));
     }
 
     #[cfg(feature = "rsa")]
